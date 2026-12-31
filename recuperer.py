@@ -131,7 +131,7 @@ PLATEAU = re.compile(
     r"motorstories|gearing up|the contenders|jockey fit|faultless|wereld van luiten|world of luiten|anatomy of|serving sunshine|"
     r"match that changed|\btg sport\b|t[ée]l[ée]foot|stade 2|100 ?% sport|sport ?week-?end|final score|match of the day|"
     r"r[ée]tro sport|david goffin|fish my city|alors on bouge|iedereen beweegt|nederland in beweging|elfstedentocht 1997|"
-    r"yoga|fitness|sport [àa] la maison|aerobic|pilates|documentaire|documentary|inside line|fastzone|megan.s (the )?ride|meg and simon|dream big|mustangs. corral|racehorse week|equus worldwide|fox-pitt|being sven|fighting for freedom|secrets of|extreme iceland|martial arts$|teledeporte|expressports|sportclub|midmid|sportjournaal|image du jour|luxus and|fascination mercedes|mobility of tomorrow|el presidente|allez l.union|^being |laatste duel|post-season|backstage pass|eleven retro|(œ|oe)il des pros|film officiel|official film|andere tijden|studio sport$", re.I)
+    r"yoga|fitness|sport [àa] la maison|aerobic|pilates|documentaire|documentary|inside line|fastzone|megan.s (the )?ride|meg and simon|dream big|mustangs. corral|racehorse week|equus worldwide|fox-pitt|being sven|fighting for freedom|secrets of|extreme iceland|martial arts$|teledeporte|expressports|sportclub|midmid|domenica sportiva|hall of fame|empire of winds|a simple path|beyond the boundary|mtb heroes|modern day gladiators|roads end|running the world|story of masters|ultimate goal|sportjournaal|image du jour|luxus and|fascination mercedes|mobility of tomorrow|el presidente|allez l.union|^being |laatste duel|post-season|backstage pass|eleven retro|(œ|oe)il des pros|film officiel|official film|andere tijden|studio sport$", re.I)
 RESUMES = re.compile(r"samenvatting|jaaroverzicht|highlights?\b|hoogtepunten|\bbest (of|moments|plays|dunks)\b|top plays|wrapped|^matchdag$|weekly|\breview\b|\bh/l\b|"
                      r"(meilleurs|grands|beaux) moments|temps forts|\br[ée]sum[ée]s?\b|r[ée]trospective", re.I)
 GENRES_PLATEAU = re.compile(r"magazine|documentary|\btalk|news|fitness", re.I)
@@ -418,7 +418,7 @@ def regrouper(lignes):
             if x["s"] - y["s"] > 30 * 60 * 1000:
                 continue
             if (y["t"].lower() == x["t"].lower() and y["live"] == x["live"] and y["sport"] == x["sport"]
-                    and y.get("redif") == x.get("redif") and (y["st"] == x["st"] or AFFICHE.search(x["t"]))
+                    and y.get("redif") == x.get("redif") and (x["live"] or y["st"] == x["st"] or AFFICHE.search(x["t"]))
                     and not [z for z in x["z"] if z in y["z"]]):
                 y["z"] += x["z"]
                 y["titres"] = {**x["titres"], **y["titres"]}
