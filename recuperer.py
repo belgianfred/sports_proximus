@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Programme sport des chaînes Proximus (numéros de Flandre), en français et en néerlandais.
+"""Programme sport des chaînes Proximus (numéros de Flandre, de Wallonie et de Bruxelles), en français et en néerlandais.
 
   - guide      : guide TV Proximus Pickx, toutes les chaînes, environ une semaine
   - calendrier : calendrier Pickx Sports, pour les semaines suivantes (sans heures)
@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 API = "https://api.prod-ntvbe.tvapi-web.pickx.be/AGL/1.5/A/NLD/WEB/PXS/TRAY/"
 REGION = 4  # numérotation de la Flandre
+AUTRES_REGIONS = {"wallonie": 7, "bruxelles": 1}
 OFFRES = "136,145,154,160,193,196,214,217,223,226,232"  # celles que le site public affiche
 URL_CALENDRIER = "https://sports.pickx.be/nl/"
 URL_CHAINES = ("https://spark-prod-be.gnp.cloud.telenet.tv/eng/web/linear-service/v2/channels"
@@ -30,6 +31,8 @@ URL_GUIDE = "https://staticqbr-prod-be.gnp.cloud.telenet.tv/eng/web/epg-service-
 # Numéros de Play Sports chez Proximus en Flandre (liste officielle des chaînes).
 PLAYSPORTS = {(f"Play Sports {i}", l): {"n": f"Play Sports {i}", "l": l, "g": "pickx", "nr": nr + i}
               for i in (1, 2) for l, nr in (("NL", 114), ("FR", 364))}
+# En Wallonie et à Bruxelles, c'est l'inverse : le français en 115 et 116, le néerlandais en 365 et 366.
+PLAYSPORTS_AUTRES = {f"Play Sports {i}|{l}": nr + i for i in (1, 2) for l, nr in (("FR", 114), ("NL", 364))}
 FOOTBALL = re.compile(r"premier league|bundesliga|la ?liga|serie a\b|ligue 1|pro league|croky cup|champions league|"
                       r"europa league|conference league|super ?cup|\bfa cup\b|carabao|nations league|\bwsl\b", re.I)
 JOURS = 8
@@ -298,10 +301,10 @@ def groupe(nom):
     return "sport" if AUTRES_SPORT.search(nom) else "algemeen"
 
 
-def lire_chaines():
+def lire_chaines(region=REGION):
     chaines, debut, total = {}, 0, 1
     while debut < total:
-        lot = api("LIVECHANNELS", filter_regionId=REGION, filter_technicalPackages=OFFRES,
+        lot = api("LIVECHANNELS", filter_regionId=region, filter_technicalPackages=OFFRES,
                   filter_isAdult="false", **{"from": debut, "to": debut + 49, "sortOrder": "asc"})
         total = lot.get("total", 0)
         if not lot.get("containers"):
@@ -311,7 +314,7 @@ def lire_chaines():
             m = c["metadata"]
             nom = propre(m["channelName"])
             numeros = [r["regionalChannelNumber"] for r in c.get("regions", [])
-                       if r.get("regionId") == REGION and r.get("regionalChannelNumber")]
+                       if r.get("regionId") == region and r.get("regionalChannelNumber")]
             if m.get("isAdult") or RADIO.search(nom) or not numeros or min(numeros) >= 800:  # 800+ = radios
                 continue
             fiche = chaines.setdefault(m["channelId"], {
@@ -331,6 +334,20 @@ def lire_chaines():
     for canal, f in sorted(chaines.items(), key=lambda c: -c[1]["nr"] if c[1]["g"] == "pickx" else c[1]["nr"]):
         uniques.setdefault((f["n"], f["l"]), canal)
     return {canal: chaines[canal] for canal in uniques.values()}
+
+
+def lire_regions(flandre):
+    """Numéros des autres régions : {"wallonie": {"RTBF La Une|FR": 1, ...}, "bruxelles": {...}}."""
+    connues, resultat = {f"{c['n']}|{c['l']}" for c in flandre.values()}, {}
+    for nom, region in AUTRES_REGIONS.items():
+        try:
+            numeros = {f"{c['n']}|{c['l']}": c["nr"] for c in lire_chaines(region).values()}
+        except Exception as e:  # les numéros de la lecture précédente restent alors en place
+            print(f"Note : numéros de {nom} non lus, {e}")
+            continue
+        print(f"{nom} : {len(numeros)} chaînes, absentes de Flandre : {', '.join(sorted(set(numeros) - connues)) or 'aucune'}")
+        resultat[nom] = {**{c: nr for c, nr in numeros.items() if c in connues}, **PLAYSPORTS_AUTRES}
+    return resultat
 
 
 # ------------------------------------------------------------------ Guide
@@ -482,7 +499,7 @@ def lire_guide(aujourdhui):
     print(f"Guide : {len(chaines)} chaînes, {len(vus)} programmes, {len(lignes)} de sport")
     dernier = max(datetime.fromtimestamp(s / 1000, BRUXELLES).date() for _, s in vus)
     return {"lignes": lignes, "retires": retires, "jusqu_au": dernier.isoformat(),
-            "chaines": sorted(chaines.values(), key=lambda c: c["nr"])}
+            "chaines": sorted(chaines.values(), key=lambda c: c["nr"]), "regions": lire_regions(chaines)}
 
 
 # ------------------------------------------- Guide TV de Telenet : directs et Play Sports
@@ -668,7 +685,7 @@ def construire(sources, maintenant, ancien):
     items = sorted((x for x in guide["items"] + playsports if x["e"] > debut), key=lambda x: (x["s"], x["z"][0]["nr"]))
     items += [x for x in plus_tard if x["d"] >= aujourdhui]
     return {"sources": etat, "jusqu_au": guide["jusqu_au"], "chaines": chaines, "items": items,
-            "retires": retires_lisibles(lu, retires)}, erreurs
+            "regions": {**ancien.get("regions", {}), **guide.get("regions", {})}, "retires": retires_lisibles(lu, retires)}, erreurs
 
 
 def ecrire(programme):
